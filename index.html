@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>WalletTally</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WalletTally">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#74c69d">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #74c69d; overflow: hidden; }
+  #app { position: fixed; left: 0; right: 0; bottom: 0; top: env(safe-area-inset-top, 0); width: 100%; height: calc(100% - env(safe-area-inset-top, 0px)); border: 0; background: #fff; }
+  #wait { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+          font: 600 18px system-ui, -apple-system, sans-serif; color: #1b4332; }
+  #wait img { width: 96px; height: 96px; border-radius: 22px; }
+</style>
+</head>
+<body>
+<div id="wait"><img src="icon-180.png" alt=""><div>Opening WalletTally…</div></div>
+<iframe id="app" title="WalletTally" allow="clipboard-read; clipboard-write"></iframe>
+<script>
+// WalletTally home page. It shows the app inside a full-screen frame and keeps the login on this phone,
+// because Safari forgets logins saved inside Google's frame. The app sends its login key here after you log in.
+(function () {
+  var APP = 'https://script.google.com/macros/s/AKfycbyyoU7NypfDKrQ8l-tRSQNlxbt9wwI9YgFI3bHarhsDeA7ISdX9mRH703IrQiNj8v_X/exec';
+  // The app key is not written in this public page: it comes from the private link (…/#k=KEY) the first time,
+  // and is then kept on this phone.
+  var STORE = 'wt_login', KSTORE = 'wt_key';
+  function get(n) { try { return localStorage.getItem(n || STORE) || ''; } catch (e) { return ''; } }
+  function put(t, n) { try { t ? localStorage.setItem(n || STORE, t) : localStorage.removeItem(n || STORE); } catch (e) {} }
+  var m = /[#&]k=([A-Za-z0-9]{6,40})/.exec(location.hash || '');
+  if (m) put(m[1], KSTORE);
+  var KEY = get(KSTORE);
+  function open(fresh) {
+    if (!KEY) {
+      document.getElementById('wait').innerHTML = '<img src="icon-180.png" alt=""><div style="max-width:300px;text-align:center;font-weight:500">Please open your personal WalletTally link (the one with #k= at the end) once. Ask the person who invited you for it.</div>';
+      return;
+    }
+    var t = get();
+    var u = APP + '?k=' + encodeURIComponent(KEY) + (t ? '&t=' + encodeURIComponent(t) : '') + '&w=1' + (fresh ? '&_v=' + Date.now() : '');
+    document.getElementById('app').src = u;
+  }
+  window.addEventListener('message', function (e) {
+    if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;   // only the app itself
+    var d = e.data || {};
+    if (d.wt === 'hello') { try { e.source.postMessage({ wt: 'wrap' }, e.origin); } catch (x) {} }
+    else if (d.wt === 'token' && typeof d.t === 'string' && /^[A-Za-z0-9]{8,80}$/.test(d.t)) put(d.t);
+    else if (d.wt === 'logout') put('');
+    else if (d.wt === 'reload') open(true);
+  });
+  document.getElementById('app').addEventListener('load', function () {
+    var w = document.getElementById('wait'); if (w) w.style.display = 'none';
+  });
+  open(false);
+})();
+</script>
+</body>
+</html>
