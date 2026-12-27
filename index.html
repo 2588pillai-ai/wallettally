@@ -16,12 +16,17 @@
   #app { position: fixed; left: 0; right: 0; bottom: 0; top: env(safe-area-inset-top, 0); width: 100%; height: calc(100% - env(safe-area-inset-top, 0px)); border: 0; background: #fff; }
   #wait { position: fixed; inset: 0; z-index: 1; background: #74c69d; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
           font: 600 18px system-ui, -apple-system, sans-serif; color: #1b4332; }
+  #bio { position: fixed; inset: 0; z-index: 5; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #74c69d;
+         font: 600 18px system-ui, -apple-system, sans-serif; color: #1b4332; text-align: center; padding: 24px; box-sizing: border-box; }
+  #bio button { border: 0; border-radius: 26px; min-height: 52px; padding: 0 28px; font: inherit; background: #1b4332; color: #fff; }
+  #bio button.no { background: none; color: #1b4332; text-decoration: underline; font-weight: 500; }
   #wait img { width: 260px; max-width: 80vw; height: auto; }
 </style>
 </head>
 <body>
 <div id="wait"><img src="logo.png" alt="WalletTally"><div>Opening…</div></div>
 <iframe id="app" title="WalletTally" allow="clipboard-read; clipboard-write"></iframe>
+<div id="bio" role="dialog" aria-modal="true"><div id="bioT"></div><button id="bioY">Continue</button><button id="bioN" class="no">Use my code instead</button></div>
 <script>
 // WalletTally home page. It shows the app inside a full-screen frame and keeps the login on this phone,
 // because Safari forgets logins saved inside Google's frame. The app sends its login key here after you log in.
@@ -44,10 +49,55 @@
     var u = APP + '?k=' + encodeURIComponent(KEY) + (t ? '&t=' + encodeURIComponent(t) : '') + '&w=1' + (fresh ? '&_v=' + Date.now() : '');
     document.getElementById('app').src = u;
   }
+  // ---- Face ID / Touch ID for the app lock. The phone checks its owner; this page only passes on yes or no. ----
+  // wt_bio = {w: who switched it on, i: id of the passkey on this phone}.
+  var BSTORE = 'wt_bio', BUSY = false, P = window.PublicKeyCredential;
+  function bio() { try { return JSON.parse(get(BSTORE)) || {}; } catch (e) { return {}; } }
+  function rnd(n) { return crypto.getRandomValues(new Uint8Array(n)); }
+  function b64(b) { return btoa(String.fromCharCode.apply(null, new Uint8Array(b))); }
+  function unb(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+  function tellBio(to, origin) {
+    var say = function (can) { try { to.postMessage({ wt: 'wrap', bio: { can: can, who: can ? bio().w || '' : '' } }, origin); } catch (x) {} };
+    if (!P || !P.isUserVerifyingPlatformAuthenticatorAvailable || !navigator.credentials) return say(false);
+    P.isUserVerifyingPlatformAuthenticatorAvailable().then(function (y) { say(y === true); }, function () { say(false); });
+  }
+  function make() {
+    return navigator.credentials.create({ publicKey: {
+      challenge: rnd(32), rp: { name: 'WalletTally' }, user: { id: rnd(16), name: 'WalletTally app lock', displayName: 'WalletTally app lock' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], timeout: 60000, attestation: 'none',
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' } } })
+      .then(function (c) { return c && c.rawId ? b64(c.rawId) : ''; });
+  }
+  function ask(id) {
+    return navigator.credentials.get({ publicKey: { challenge: rnd(32), timeout: 60000, userVerification: 'required',
+      allowCredentials: [{ type: 'public-key', id: unb(id), transports: ['internal'] }] } })
+      .then(function (c) { var a = c && new Uint8Array(c.response.authenticatorData); return !!a && b64(c.rawId) === id && (a[32] & 4) === 4; });   // bit 4 = owner checked
+  }
+  function runBio(kind, who, done) {
+    if (BUSY) return done(false);
+    BUSY = true;
+    var box = document.getElementById('bio'), t0 = Date.now();
+    var end = function (ok) { BUSY = false; box.style.display = 'none'; done(ok); };
+    var go = function () {
+      if (kind === 'bio-on') return make().then(function (id) { if (id) put(JSON.stringify({ w: who, i: id }), BSTORE); return !!id; });
+      var b = bio(); return b.i && b.w === who ? ask(b.i) : Promise.resolve(false);
+    };
+    var start = function () { try { return go(); } catch (e) { return Promise.reject(e); } };
+    start().then(end, function () {
+      if (Date.now() - t0 > 700) return end(false);          // the person closed the Face ID sheet
+      // Refused at once: this phone wants the tap on this page, not inside the app's frame.
+      document.getElementById('bioT').textContent = kind === 'bio-on' ? 'Switch on Face ID or Touch ID for WalletTally' : 'Open WalletTally with Face ID or Touch ID';
+      document.getElementById('bioY').onclick = function () { start().then(end, function () { end(false); }); };
+      document.getElementById('bioN').onclick = function () { end(false); };
+      box.style.display = 'flex';
+    });
+  }
   window.addEventListener('message', function (e) {
     if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;   // only the app itself
     var d = e.data || {};
-    if (d.wt === 'hello') { try { e.source.postMessage({ wt: 'wrap' }, e.origin); } catch (x) {} }
+    if (d.wt === 'hello') { try { e.source.postMessage({ wt: 'wrap' }, e.origin); } catch (x) {} tellBio(e.source, e.origin); }
+    else if ((d.wt === 'bio-on' || d.wt === 'bio-ask') && typeof d.who === 'string' && d.who.length < 200) runBio(d.wt, d.who, function (ok) { try { e.source.postMessage({ wt: 'wrap', bio: { ok: ok } }, e.origin); } catch (x) {} });
+    else if (d.wt === 'bio-off') put('', BSTORE);
     else if (d.wt === 'token' && typeof d.t === 'string' && /^[A-Za-z0-9]{8,80}$/.test(d.t)) put(d.t);
     else if (d.wt === 'logout') put('');
     else if (d.wt === 'reload') open(true);
