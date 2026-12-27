@@ -100,13 +100,13 @@
     else if (d.wt === 'bio-off') put('', BSTORE);
     else if (d.wt === 'token' && typeof d.t === 'string' && /^[A-Za-z0-9]{8,80}$/.test(d.t)) put(d.t);
     else if (d.wt === 'logout') put('');
-    else if (d.wt === 'reload') open(true);
+    else if (d.wt === 'reload') location.replace(location.pathname + '?v=' + Date.now());   // refreshes this page too, not only the app inside it
   });
   document.getElementById('app').addEventListener('load', function () {
     if (!KEY) return;   // keep the "open your personal link" note on screen
     var w = document.getElementById('wait'); if (w) w.style.display = 'none';
   });
-  open(false);
+  open(/[?&]v=/.test(location.search));
 })();
 </script>
 </body>
