@@ -9,6 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="WalletTally">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#74c69d">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=2">
 <style>
@@ -92,14 +94,30 @@
       box.style.display = 'flex';
     });
   }
+  // ---- The last known entries, so the app shows them at once on opening. Kept only on this phone, only while logged in. ----
+  var DSTORE = 'wt_data';
+  function mine(w) {   // only the app inside this page's own frame, never another page that opened this one
+    var f = document.getElementById('app').contentWindow;
+    try { for (var i = 0; i < 6 && w; i++) { if (w === f) return true; if (w === w.parent) return false; w = w.parent; } } catch (x) {}
+    return false;
+  }
+  function kept() { try { var k = JSON.parse(get(DSTORE)); return k && k.t && k.t === get() && typeof k.d === 'string' ? k.d : ''; } catch (e) { return ''; } }
   window.addEventListener('message', function (e) {
     if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;   // only the app itself
     var d = e.data || {};
-    if (d.wt === 'hello') { try { e.source.postMessage({ wt: 'wrap' }, e.origin); } catch (x) {} tellBio(e.source, e.origin); }
+    if (d.wt === 'hello') {
+      try { e.source.postMessage({ wt: 'wrap' }, e.origin); } catch (x) {}
+      if (mine(e.source)) {
+        var k = kept(); if (k) try { e.source.postMessage({ wt: 'wrap', kept: k }, e.origin); } catch (x) {}
+        var w0 = document.getElementById('wait'); if (w0) w0.style.display = 'none';   // the app is on screen: no need to wait for its last files
+      }
+      tellBio(e.source, e.origin);
+    }
     else if ((d.wt === 'bio-on' || d.wt === 'bio-ask') && typeof d.who === 'string' && d.who.length < 200) runBio(d.wt, d.who, function (ok) { try { e.source.postMessage({ wt: 'wrap', bio: { ok: ok } }, e.origin); } catch (x) {} });
     else if (d.wt === 'bio-off') put('', BSTORE);
     else if (d.wt === 'token' && typeof d.t === 'string' && /^[A-Za-z0-9]{8,80}$/.test(d.t)) put(d.t);
-    else if (d.wt === 'logout') put('');
+    else if (d.wt === 'keep' && mine(e.source) && get() && typeof d.d === 'string' && d.d.length < 2000000) put(JSON.stringify({ t: get(), d: d.d }), DSTORE);
+    else if (d.wt === 'logout') { put(''); put('', DSTORE); }
     else if (d.wt === 'reload') location.replace(location.pathname + '?v=' + Date.now());   // refreshes this page too, not only the app inside it
   });
   document.getElementById('app').addEventListener('load', function () {
