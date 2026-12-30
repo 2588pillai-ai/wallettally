@@ -30,7 +30,16 @@
   <div class="motto">One app for all your transactions</div>
   <h1>Get the iPhone shortcut</h1>
 
-  <div id="go">
+  <div id="no" hidden>
+    <p><b>First choose your currency and banks in WalletTally.</b> Then you get the shortcut made for them.</p>
+    <ol>
+      <li>Open <b>WalletTally</b> and log in.</li>
+      <li>Tap <b>Menu</b>, <b>Settings</b>, <b>Bank apps &amp; messages</b>.</li>
+      <li>Tap <b>Get the iPhone shortcut</b>.</li>
+    </ol>
+  </div>
+
+  <div id="go" hidden>
     <p>The download works only in the Safari app.</p>
     <a class="b" id="saf" href="#">Open in Safari</a>
     <button class="b two" id="copy">Copy the address instead</button>
@@ -38,22 +47,31 @@
   </div>
 
   <div id="dl" hidden>
-    <a class="b" id="file" href="WalletTally%20Shortcut.shortcut" download="WalletTally Shortcut.shortcut">Download shortcut</a>
+    <a class="b" id="file" href="#">Download shortcut</a>
     <ol>
       <li>Tap <b>Download</b> when Safari asks.</li>
-      <li>Tap the <b>downloads arrow</b> in Safari, then <b>WalletTally Shortcut</b>.</li>
-      <li>Paste your SMS link from WalletTally, switch on every <b>Automation</b> and tap <b>Add Shortcut</b>.</li>
+      <li>Tap the <b>downloads arrow</b> in Safari, then <b class="nm"></b>.</li>
+      <li>Paste your SMS link from WalletTally. Then switch on each item it asks about, tap <b>Next</b> each time, and tap <b>Add Shortcut</b> at the end. If the iPhone asks, tap <b>Replace</b>.</li>
       <li>Go back to WalletTally and tap <b>Test my setup</b>.</li>
     </ol>
-    <p class="note">One shortcut for bank SMS, bank app alerts and Apple Pay. It needs <b>iOS 27 or newer</b>. SMS are recorded in <b>AED, INR and USD</b>. Need another currency? Write to <a href="mailto:wallettally@gmail.com" style="color:inherit">wallettally@gmail.com</a>.</p>
+    <p class="note"><span id="wh">One shortcut for bank SMS, bank app alerts and Apple Pay.</span> It needs <b>iOS 27 or newer</b>. <span id="mb">Made for bank messages in <b class="cu"></b>.</span></p>
   </div>
 </main>
 <script>
 (function () {
   var $ = function (i) { return document.getElementById(i); };
   // "?s=1" = already in Safari itself. Home-screen apps open this page in their own window, which can't download files.
-  var page = location.origin + location.pathname + '?s=1', safari = /[?&]s=1/.test(location.search) && !navigator.standalone;
-  $('go').hidden = safari; $('dl').hidden = !safari;
+  // "?k=AED|first|ENBD+FAB" = the shortcut WalletTally chose. Without it there is nothing to download here.
+  var key = ''; try { key = decodeURIComponent((location.search.match(/[?&]k=([^&]*)/) || [])[1] || ''); } catch (e) {}
+  var m = key.match(/^([A-Z]{3})\|(first|more|sms)\|([A-Za-z0-9 ()+]*)$/) || key.match(/^()(own)()$/), kind = m ? m[2] : '', cur = m ? m[1] : '', banks = m ? m[3] : '';
+  var name = 'WalletTally Web ' + (kind === 'own' ? '- My bank' : cur + (kind === 'sms' ? ' - SMS' : kind === 'more' ? ' - ' + banks.split('+').join(', ') : ''));
+  var page = location.origin + location.pathname + '?k=' + encodeURIComponent(key) + '&s=1', safari = /[?&]s=1/.test(location.search) && !navigator.standalone;
+  $('no').hidden = !!m; $('go').hidden = !m || safari; $('dl').hidden = !m || !safari;
+  $('file').href = 'files/' + (kind === 'own' ? 'own' : cur + '/' + kind + '/' + encodeURIComponent(banks || 'none')) + '/' + encodeURIComponent(name) + '.shortcut'; $('file').setAttribute('download', name + '.shortcut');
+  if (!cur) $('mb').hidden = true;
+  if (kind === 'first') $('wh').textContent = 'One shortcut for bank SMS' + (banks ? ', Apple Pay and alerts from ' + banks.split('+').join(', ') : ' and Apple Pay') + '.';
+  if (kind !== 'first') $('wh').textContent = 'An extra shortcut for ' + (kind === 'own' ? 'the bank app you choose' : kind === 'sms' ? 'bank SMS only' : 'your other bank apps') + '. Keep your other WalletTally shortcuts too.';
+  document.querySelectorAll('.nm').forEach(function (e) { e.textContent = name; }); document.querySelectorAll('.cu').forEach(function (e) { e.textContent = cur; });
   $('saf').href = /iPhone|iPad|iPod/.test(navigator.userAgent) ? page.replace(/^https:/, 'x-safari-https:') : page;
   $('copy').onclick = function () {
     var b = this, ok = function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy the address instead'; }, 1800); };
